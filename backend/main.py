@@ -3,7 +3,10 @@ from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from pypinyin import lazy_pinyin,Style
 from snownlp import SnowNLP
+from storage import init_db,save_record,get_history
+from datetime import datetime,timezone
 
+init_db() #初始化数据库，不存在则创建
 
 app = FastAPI()
 
@@ -44,12 +47,15 @@ def analyze(req: AnalyzeRequest):
     text = req.text
     score = round(SnowNLP(text).sentiments, 2)                    # 真模型打的分
     pinyin =  " ".join(lazy_pinyin(text, style=Style.TONE))
-    return {
+    result = {
         "text": text,
         "score": score,
         "label": score_label(score),                                         # ← 先留着，下面处理
         "pinyin": pinyin,  # 真拼音，带声调
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
+    save_record(result)
+    return result
 
 def score_label(score):
     if score >= 0.6:
@@ -58,3 +64,7 @@ def score_label(score):
         return "偏消极"
     else:
         return "中性"
+
+@app.get("/api/history")
+def history():
+    return get_history(3)
